@@ -2,7 +2,6 @@
 set -euo pipefail
 
 export TZ="${TZ:-Asia/Seoul}"
-export HOME="${HOME:-/Users/luna}"
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_dir}/.." && pwd)"
@@ -10,7 +9,7 @@ repo_root="$(cd "${script_dir}/.." && pwd)"
 codex_bin="${CODEX_BIN:-/Applications/Codex.app/Contents/Resources/codex}"
 prompt_file="${CODEX_PROMPT_FILE:-${repo_root}/docs/codex_cron_daily_tv_monitor.md}"
 validate_report_images_script="${repo_root}/scripts/validate_report_images.ps1"
-model="${CODEX_MODEL:-gpt-5.6-terra}"
+model="${CODEX_MODEL:-gpt-6.1-terra}"
 codex_sandbox="${CODEX_SANDBOX_MODE:-workspace-write}"
 log_dir="${CODEX_LOG_DIR:-${repo_root}/logs/cron}"
 lock_dir="${TMPDIR:-/tmp}/vdai-daily-monitor-cron.lock"

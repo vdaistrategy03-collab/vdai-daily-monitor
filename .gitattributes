@@ -1,0 +1,3 @@
+# Preserve published Markdown bytes on Windows and keep the legacy shell runner portable.
+new_features/*.md text eol=lf
+*.sh text eol=lf

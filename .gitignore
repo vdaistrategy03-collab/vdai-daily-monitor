@@ -1,4 +1,9 @@
 .DS_Store
 new_features/.DS_Store
-.github-auth.local
+.github-auth.local*
 logs/
+tools/pdf-runtime/
+tools/.runtime-install-*/
+__pycache__/
+*.pyc
+/searchqueries.txt

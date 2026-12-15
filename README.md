@@ -1,99 +1,42 @@
-# Daily TV SW/HW Monitor
+﻿# 일간 TV 모니터링
 
-This repository is set up for a local daily Codex run that generates report markdown files and then publishes the updated report files to GitHub.
+Samsung TV 경쟁력 관점에서 제품·OS·거실 AI·서비스·규제 변화를 조사해 한국어 보고서를 게시합니다. [최신 보고서](new_features/latest.md)와 [날짜별 이력](new_features/)은 Git에 보관합니다. 메일 발송은 별도 시스템이 담당합니다.
 
-## Mission
+## 새 Windows 환경에서 시작하기
 
-Investigate meaningful TV software and hardware announcements with strategic analysis for Samsung TV competitiveness. TV remains the primary focus, but strategically relevant monitor and projector announcements are also included as adjacent display signals. The monitor also tracks AI regulation, policy, guidance, and enforcement that could affect Samsung TV AI services.
+1. Windows x64, Windows PowerShell 5.1, Git, 웹 검색을 사용할 수 있는 Codex CLI를 준비합니다. 예약 작업을 실행할 계정으로 Codex에 로그인합니다. 자동 탐색이 안 되면 `CODEX_BIN`에 `codex.exe`의 절대 경로를 지정합니다.
+2. 운영 저장소를 clone하고 `origin`과 게시 대상을 확인합니다. 기본값은 `vdaistrategy03-collab/vdai-daily-monitor`의 `main`입니다. 대상이 다르면 `origin`, `REMOTE_URL`, `BRANCH`를 맞춥니다. 비공개 저장소는 실행 계정에 읽기·쓰기 권한이 필요합니다. GitHub 인증 파일은 기본 `.github-auth.local` 또는 `GITHUB_AUTH_FILE` 경로에 `GITHUB_ID`와 `GITHUB_PAT`를 한 줄씩 `이름=값`으로 둡니다. 인증 정보는 커밋하지 않습니다.
+3. 저장소 루트에서 아래 명령을 실행합니다. 첫 명령은 운영본과 같은 Python 3.12.10과 pypdf 7.3.1을 해시 검증 후 `tools/pdf-runtime/`에 설치합니다. 기존 환경이 있으면 검사만 합니다. 두 번째 명령은 임시 폴더에서 모델 호출이나 원격 게시 없이 테스트합니다.
 
-Depth-priority scope (not an allowlist):
-
-- Samsung
-- LG
-- Sony
-- TCL
-- Hisense
-- Panasonic
-- Philips / TP Vision
-- Sharp
-- Xiaomi
-- Amazon Fire TV
-- Google TV / Android TV
-- Roku
-- Apple TV
-
-Every run also performs brand-agnostic discovery for emerging and regional TV/display makers, operator or private-label TVs, OEM/ODM partnerships, independent TV operating systems, streaming devices, and adjacent screen platforms. A small company or single-market launch is verified and graded by the same criteria instead of being excluded during discovery.
-
-Indirect consumer AI and service monitoring is provider-neutral. It covers consumer capabilities from Google, Amazon, Apple, Microsoft, OpenAI, Meta, Anthropic, Perplexity, xAI, major Chinese and Korean providers, and newly discovered assistants when they could extend to TV, living-room media, smart-home control, accessibility, advertising, or commerce.
-
-Monitor and projector announcements are included in the same `신규 발표 확인 사항` section when they have clear relevance to Samsung's TV, premium display, gaming, home cinema, AI UX, or smart-home strategy. Routine promotions and minor retail availability updates stay out of scope.
-
-AI regulation items are reported in `AI 규제 동향` only when they plausibly affect a Samsung TV device or service. The relevance tags cover functional areas such as content/UI personalization, media processing, agents/OS, advertising, and commerce, plus cross-cutting legal dimensions for data/privacy, safety/security/liability, accessibility/children, and platform/interoperability.
-
-Tier 1 AI regulation jurisdictions and the five search themes, including AI terminal/TV standards and certification, are checked every run. Tier 2 AI regulation markets use a normal seven-day Monday window. A delayed catch-up starts at that bucket's preserved `last_completed_end_kst`, which failed attempts cannot advance, so outages do not create an unsearched gap.
-
-Regional product and service discovery follows the local-language cadence in [`docs/discovery_search_matrix.md`](docs/discovery_search_matrix.md). Chinese product, platform, standard, and certification sources are searched in Chinese every day rather than relying on translated or English coverage.
-
-## Output
-
-Each run updates:
-
-- `new_features/YYYY-MM-DD.md` or `new_features/YYYY-MM-DD_요약.md`
-- `new_features/latest.md`
-
-All report content must be in Korean and follow the format rules in `AGENTS.md`.
-
-## Run Policy
-
-- Use the wrapper-provided timestamp from the latest report published on the configured remote branch (`origin/main` by default) as the authoritative search-window start. Unpublished local or failed-run artifacts are not a valid baseline.
-- Do not use a fixed 24-hour window.
-- Add a rolling 72-hour discovery overlap to catch delayed indexing, RSS/parser failures, timezone errors, and late publication; deduplicate it against prior reports.
-- Complete the source, topic, provider-neutral AI, emerging-entrant, and due local-language buckets in [`docs/discovery_search_matrix.md`](docs/discovery_search_matrix.md).
-- Read [`docs/ai_regulatory_source_catalog.md`](docs/ai_regulatory_source_catalog.md) on every run and follow its P0/P1/P2 cadence.
-- Read the latest valid `COVERAGE_HANDOFF_V1` from `logs/cron/` to carry attempt windows, last successful bucket completion, failed sources, temporary and permanent emerging-company entries, future event dates, and active event windows into the next run. A handoff is valid only when its matching run succeeded, passed validation, and published or had no report changes.
-- Carry mandatory source failures and missed weekly sweeps into the next successful run. If no valid handoff exists, reconstruct the 90-day emerging watch from published reports and recover scheduled sweeps from the earlier of the authoritative start or the previous 14 days. Only successfully completed sources may be described as checked.
-- Reuse prior reports to avoid duplicate coverage.
-- Let Codex handle report generation only.
-- After Codex finishes and validators pass, the local wrapper publishes only `new_features/*.md`.
-
-## Local Automation
-
-The Windows runner used by Task Scheduler is:
-
-- `scripts/run_daily_report.ps1`
-- `scripts/run_daily_report_retry.ps1`
-
-The main runner refreshes the configured remote branch before calculating the published report basis, calls Codex non-interactively with web search enabled, validates the coverage handoff, date, copy, format, and representative images, then publishes from an isolated temporary worktree. The coverage validator rejects missing or incomplete daily discovery buckets and overdue weekly/monthly sweeps, so recording a gap can no longer turn a mandatory `NOT_RUN` bucket into a successful publish. The retry runner starts the main runner only when no coverage-validated and published run exists for the current KST date. Logs are written under `logs/cron/`.
-
-### macOS LaunchAgent (Legacy)
-
-The repository also includes a legacy launchd-friendly runner:
-
-- `scripts/run_daily_report.sh`
-
-It calls Codex non-interactively with web search enabled, updates the report files locally, then commits and pushes `new_features/*.md`. Run logs are written under `logs/cron/`, with launchd stdout/stderr under `logs/launchd/`. It does not currently inject the authoritative published-report context or run the full format/context validation used by the Windows runner, so it must not be treated as the authoritative scheduled path for the current coverage-handoff contract.
-
-Before publishing, the runner validates representative image links so broken URLs, obvious thumbnails, tracking pixels, generic logos, and suspicious social/meta-card images can be caught instead of being shipped in the daily report.
-
-Installed LaunchAgent:
-
-```bash
-~/Library/LaunchAgents/com.doramilab.daily-tv-monitor.plist
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_monitor_runtime.ps1
+.\tools\pdf-runtime\python.exe -B -X utf8 .\scripts\test_split_monitor.py
 ```
 
-It is scheduled with `StartCalendarInterval` for 07:00 local time. To improve reliability while the Mac is asleep, configure a daily wake event shortly before the job:
+## 운영 인계
 
-```bash
-sudo pmset repeat wakeorpoweron MTWRFSU 06:59:00
+- **기존 조사 상태**는 Git에 포함되지 않습니다. 게시가 끝난 뒤 `logs/cron/monitor.sqlite3`의 SQLite 백업과 마지막 게시의 `run_<stamp>.log`, `last_message_<stamp>_attempt_1.txt`, `evidence_<stamp>.json`을 새 PC의 같은 위치로 안전하게 옮깁니다. `<stamp>`는 `logs/cron/days/<날짜>/publication.json`의 `release_stamp`입니다. 당일 인계라면 이 게시 기록도 함께 옮깁니다. 검증된 인계가 없으면 첫 조사에서 최소 14일을 다시 확인하며, 미해결 출처와 추적 상태 일부가 누락될 수 있습니다.
+- **인계 ZIP**을 받았다면 첫 실행 전 새 저장소 루트에 풀어 `logs/cron/`을 복원합니다. 최신 원격 보고서와 인계 기준일이 일치하는지 확인합니다. 이전 PC에서 이후 보고서를 게시했다면 최신 인계 자료를 다시 사용합니다.
+- **예약 전환**은 한 PC에서만 실행되도록 합니다. 기존 PC의 예약을 끈 뒤 새 PC에서 아래 두 작업을 만듭니다. `install_monitor_schedule.ps1`은 이미 등록된 두 작업을 갱신할 때 사용합니다. `run_daily_report.sh`는 구형 경로입니다.
+- 두 작업 모두 `powershell.exe`에 아래 인수를 지정합니다. 예시 경로는 실제 설치 경로로 바꿉니다. 인수 그대로 실행하면 검증 후 원격에 게시됩니다.
+
+```text
+-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\monitor\scripts\run_monitor_day.ps1"
 ```
 
-LaunchAgents and scheduled wake events do not guarantee execution while a MacBook is fully asleep with the lid closed; behavior depends on power, Power Nap, and clamshell conditions.
+| 작업 이름 | 매일 한국 시각 |
+|---|---|
+| `DailyTvMonitor` | 07:00 |
+| `DailyTvMonitorRetry` | 07:10부터 10분마다 8시간 40분, 08:53 추가 확인 |
 
-## Instruction Sources
+## 운영 확인
 
-The non-interactive runner uses these documents:
+TV를 우선해 규제와 병렬 조사합니다. 조사 목표는 30분이며 작성·검증은 별도입니다. TV는 검증 직후 게시할 수 있습니다. 규제는 08:40 조사 마감, 08:52 검증 마감이며 09:00 발송 전까지 반영합니다.
 
-- `AGENTS.md`
-- `docs/codex_cron_daily_tv_monitor.md`
-- `docs/discovery_search_matrix.md`
-- `docs/ai_regulatory_source_catalog.md`
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\get_report_status.ps1 -Json
+```
+
+- 게시 성공은 `publication.json`과 원격 보고서로 확인합니다. 문제 발생 시 날짜 폴더의 `tv` 또는 `regulation` 아래에서 `status.json`, `resolution.json`, `draft/repair_queue.json`을 차례로 확인합니다.
+- 게시 없이 실제 조사를 시험하려면 `run_monitor_day.ps1`에 `-NoPublish -LogDir logs/qa/trial-01`을 붙입니다. 모델 사용량이 발생합니다. 운영 로그와 다른 새 폴더를 사용합니다.
+- [에이전트 지침](AGENTS.md) · [TV·규제 분리 실행](docs/split_monitor.md) · [보고서 양식](docs/report_format_reference.md)

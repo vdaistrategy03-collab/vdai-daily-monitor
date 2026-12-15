@@ -7,7 +7,10 @@ param(
 
     [Parameter(Mandatory = $true)]
     [ValidatePattern('^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+KST$')]
-    [string]$ExpectedRunEndKst
+    [string]$ExpectedRunEndKst,
+    [ValidateSet('all','tv','regulation')][string]$Scope='all',
+    [string]$HistoryPath='',
+    [string]$InputPath=''
 )
 
 Set-StrictMode -Version Latest
@@ -137,6 +140,28 @@ foreach ($id in $requiredBucketIds) {
 }
 Assert-Condition ($buckets.Count -eq $requiredBucketIds.Count) "Coverage bucket count mismatch."
 
+$external=@{}
+if($Scope -ne 'all'){
+    $previous=(Get-Content $HistoryPath -Raw -Encoding UTF8|ConvertFrom-Json).previous_handoff
+    $plan=Get-Content $InputPath -Raw -Encoding UTF8|ConvertFrom-Json
+    Assert-Condition ($plan.lane -eq $Scope -and $plan.run_end_kst -eq $runEndKst) 'Coverage scope/time mismatch.'
+    foreach($id in $requiredBucketIds){
+        $foreign=($Scope -eq 'regulation') -ne $id.StartsWith('ai_')
+        $partial=$Scope -eq 'regulation' -and $id.StartsWith('ai_') -and $plan.PSObject.Properties['deferred_sources'] -and @($plan.deferred_sources | Where-Object bucket -CEQ $id).Count -gt 0
+        if($plan.PSObject.Properties['terminal_gaps'] -and @($plan.terminal_gaps | Where-Object bucket -CEQ $id).Count){$partial=$true}
+        $old=[regex]::Match($previous,'(?m)^bucket\.'+[regex]::Escape($id)+'=.*last_completed_end_kst=([^\r\n]+)').Groups[1].Value.Trim()
+        if(-not $old){$old='none'}
+        if($foreign -or $partial){
+            $external[$id]=$true
+            Assert-Condition ($buckets[$id].LastCompletedEndKst -ceq $old -and $buckets[$id].Status -eq 'NOT_RUN' -and $buckets[$id].AttemptWindow -eq 'none') "Unfinished or separate bucket advanced: $id"
+        }elseif(@($plan.checks | Where-Object bucket -CEQ $id).Count){
+            Assert-Condition ($buckets[$id].Status -in $completionStatuses -and $buckets[$id].LastCompletedEndKst -ceq $runEndKst) "Planned bucket missing completion: $id"
+        }elseif($id -ne 'failed_fallbacks'){
+            Assert-Condition ($buckets[$id].Status -eq 'NOT_DUE' -and $buckets[$id].LastCompletedEndKst -ceq $old) "Undue bucket changed: $id"
+        }
+    }
+}
+
 foreach ($bucket in $buckets.Values) {
     if ($bucket.Status -eq "NOT_DUE") {
         Assert-Condition ($bucket.AttemptWindow -eq "none") "NOT_DUE bucket '$($bucket.Id)' must use attempt_window=none."
@@ -161,6 +186,11 @@ $dailyRequiredBuckets = @(
 )
 
 foreach ($id in $dailyRequiredBuckets) {
+    if($external.ContainsKey($id)){continue}
+    if($Scope -eq 'tv' -and $id -eq 'failed_fallbacks' -and $buckets[$id].Status -eq 'NOT_DUE'){
+        Assert-Condition (@($plan.feeds|Where-Object {$_.status -notin @('success','no_update') -or $_.retention_gap}).Count -eq 0) 'Missing feed fallback.'
+        continue
+    }
     $bucket = $buckets[$id]
     Assert-Condition ($completionStatuses -contains $bucket.Status) "Mandatory daily bucket '$id' is incomplete with status '$($bucket.Status)'."
     Assert-Condition ($bucket.AttemptWindow -ne "none") "Mandatory daily bucket '$id' must record an attempt window."
@@ -184,6 +214,7 @@ $weeklyDueDays = @{
 }
 
 foreach ($id in $weeklyDueDays.Keys) {
+    if($external.ContainsKey($id)){continue}
     $dueDate = Get-MostRecentDueDate -RunDate $runEnd -DueDay $weeklyDueDays[$id]
     $lastValue = $buckets[$id].LastCompletedEndKst
     Assert-Condition ($lastValue -ne "none") "Scheduled weekly bucket '$id' has never completed; latest due date is $($dueDate.ToString('yyyy-MM-dd'))."
@@ -193,6 +224,7 @@ foreach ($id in $weeklyDueDays.Keys) {
 
 $monthStart = [datetime]::new($runEnd.Year, $runEnd.Month, 1)
 foreach ($id in @("ai_p2_full_monthly", "event_calendar_monthly")) {
+    if($external.ContainsKey($id)){continue}
     $lastValue = $buckets[$id].LastCompletedEndKst
     Assert-Condition ($lastValue -ne "none") "Scheduled monthly bucket '$id' has never completed for $($monthStart.ToString('yyyy-MM'))."
     $lastCompleted = Parse-KstTimestamp -Value $lastValue -Field "bucket.$id.last_completed_end_kst"

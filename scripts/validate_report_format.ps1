@@ -275,7 +275,11 @@ foreach ($inputPath in $Path) {
     $enforceImageQuality = $executionDateForRules -ge $imageQualityEnforcementDate
     $enforceStrategicIntent = $executionDateForRules -ge $strategicIntentEnforcementDate
     $enforceContentList = $executionDateForRules -ge $contentListEnforcementDate
-    if ($executionDateForRules.DayOfWeek -eq [System.DayOfWeek]::Monday) {
+    $pendingRegulation='별도 조사 중. 확인된 결과는 오전 9시 전까지 반영합니다.'
+    $lateRegulation='오전 9시 기준으로 규제 조사 결과를 확정하지 못했습니다. 미완료 범위는 다음 조사에서 이어서 확인합니다.'
+    $cutoffRegulation='오전 9시 발송분에 반영할 규제 조사 결과를 확정하지 못했습니다. 미완료 범위는 다음 조사에서 이어서 확인합니다.'
+    $pendingBody=(Get-SectionBody -Text $text -Section "## AI 규제 동향") -in @($pendingRegulation,$lateRegulation,$cutoffRegulation)
+    if ($executionDateForRules.DayOfWeek -eq [System.DayOfWeek]::Monday -and -not $pendingBody) {
         Assert-Condition ($text -match "AI 규제 Tier 2") "${resolvedPath}: Monday reports must explicitly note the AI 규제 Tier 2 weekly sweep."
         Assert-Condition ($text -match "7일") "${resolvedPath}: Monday AI 규제 Tier 2 sweep must mention the 7-day search window."
     }
@@ -298,7 +302,7 @@ foreach ($inputPath in $Path) {
 
     $aiRegulationBody = Get-SectionBody -Text $text -Section "## AI 규제 동향"
     Assert-Condition ($null -ne $aiRegulationBody) "${resolvedPath}: unable to parse AI 규제 동향."
-    Test-AiRegulationSection -FilePath $resolvedPath -Body $aiRegulationBody -EnforceStrategicIntent $enforceStrategicIntent -EnforceContentList $enforceContentList
+    if(-not $pendingBody){ Test-AiRegulationSection -FilePath $resolvedPath -Body $aiRegulationBody -EnforceStrategicIntent $enforceStrategicIntent -EnforceContentList $enforceContentList }
 
     $otherBody = Get-SectionBody -Text $text -Section "## 기타 항목"
     Assert-Condition ($null -ne $otherBody) "${resolvedPath}: unable to parse 기타 항목."
@@ -310,7 +314,7 @@ foreach ($inputPath in $Path) {
         $executionDate = $executionDateMatch.Groups["date"].Value
         $hasAnnouncement = -not (Test-EmptyAnnouncementBody -Body $directBody)
         $hasIndirect = -not (Test-EmptyAnnouncementBody -Body $indirectBody)
-        $hasAiRegulation = -not (Test-EmptyAnnouncementBody -Body $aiRegulationBody)
+        $hasAiRegulation = -not $pendingBody -and -not (Test-EmptyAnnouncementBody -Body $aiRegulationBody)
         if ($hasAnnouncement -or $hasIndirect -or $hasAiRegulation) {
             Assert-Condition ($fileName -match "^$([regex]::Escape($executionDate))_.{1,20}\.md$") "${resolvedPath}: report filename must be '${executionDate}_요약.md' with a 1-20 character suffix when report items exist."
             Assert-Condition ($fileName -notmatch '[\\/:*?""<>|]') "${resolvedPath}: report filename suffix contains unsafe characters."

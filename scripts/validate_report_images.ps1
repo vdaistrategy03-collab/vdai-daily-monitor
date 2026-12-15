@@ -83,7 +83,7 @@ function Invoke-ImageRequest {
 $failures = New-Object System.Collections.Generic.List[string]
 $warnings = New-Object System.Collections.Generic.List[string]
 $imageCount = 0
-$inputPaths = @($Path) + @($AdditionalPath)
+$inputPaths = @(@($Path) + @($AdditionalPath) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 
 foreach ($inputPath in $inputPaths) {
     $resolvedPath = Resolve-Path $inputPath
